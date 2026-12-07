@@ -29,9 +29,10 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 TZ = timezone(timedelta(hours=8))
 MAX_PER_SOURCE = 6      # 每个源最多取几条
 MAX_TOTAL = 30          # 输出文件里最多保留几条
-MIN_SUMMARY = 140        # 摘要太短的（多是快讯）不适合复述，丢弃
+MIN_SUMMARY = 20         # RSS 摘要门槛（正文会替换掉，这里只要不是空
 SUMMARY_LIMIT = 700     # 摘要保留上限（字符）
 KEEP_DAYS = 3           # 保留最近几天的文章，保证每天都有 5 篇可推
+MIN_FINAL = 500         # 最终成稿至少这么多字，否则不进池子
 TIMEOUT = 20
 
 # 快讯 / 公告 / 榜单类不适合口语复述，按标题过滤
@@ -134,6 +135,76 @@ def norm_url(u):
     return u.rstrip("/")
 
 
+# ---------- 抓正文（把 RSS 摘要换成当天文章的前 1000~1300 字） ----------
+FULL_LIMIT = 1300        # 正文保留上限
+FULL_MIN = 450           # 正文抓到这么长才算数
+PARA_MIN = 24            # 小于这个长度的 <p> 当噪声丢掉
+JUNK_PARA = [
+    "微信公众号", "扫码", "关注我们", "点击查看", "阅读原文", "未经授权",
+    "责任编辑", "本文来自", "投稿", "版权声明", "广告", "相关阅读", "推荐阅读",
+    "分享到", "评论区", "上一篇", "下一篇", "热门文章",
+]
+
+
+def paras_of(html):
+    """取出这一块里像正文的段落。"""
+    out = []
+    for m in re.finditer(r"(?is)<p[^>]*>(.*?)</p>", html):
+        txt = clean(m.group(1))
+        if len(txt) < PARA_MIN:
+            continue
+        if any(j in txt for j in JUNK_PARA) and len(txt) < 90:
+            continue
+        if txt in out:
+            continue
+        out.append(txt)
+    return out
+
+
+def extract_main_text(raw):
+    """从 HTML 里挑出正文：按「正文段落总字数」打分选容器，而不是按标签长度。"""
+    t = re.sub(r"(?is)<(script|style|noscript|svg|iframe|template).*?</\1>", " ", raw)
+    t = re.sub(r"(?is)<!--.*?-->", " ", t)
+
+    best, best_score = "", 0
+    for m in re.finditer(r"(?is)<(article|div|section|main)[^>]*>(.*?)</\1>", t):
+        inner = m.group(2)
+        if len(inner) < 800:
+            continue
+        score = sum(len(x) for x in paras_of(inner))
+        if score > best_score:
+            best, best_score = inner, score
+
+    # 全页兜底
+    glob = paras_of(t)
+    glob_score = sum(len(x) for x in glob)
+    if glob_score > best_score * 1.15:
+        best, best_score = t, glob_score
+
+    paras = paras_of(best)
+    text = "\n".join(paras)
+    if len(text) < FULL_MIN:
+        flat = clean(best)
+        got = [s.strip() for s in re.split(r"(?<=[。！？])\s*", flat) if len(s.strip()) >= PARA_MIN]
+        if len("".join(got)) > len(text):
+            text = "\n".join(got)
+    return text
+
+
+def build_fulltext(url, limit=FULL_LIMIT):
+    try:
+        raw = http_get(url, timeout=15)
+        text = extract_main_text(raw)
+    except Exception:
+        return ""
+    text = text.strip()
+    if len(text) < FULL_MIN:
+        return ""
+    if len(text) > limit:
+        cut = text[:limit]
+        idx = max(cut.rfind("。"), cut.rfind("！"), cut.rfind("？"))
+        text = cut[: idx + 1] if idx > limit * 0.6 else cut
+    return text.replace("\n", " ").strip()
 def blocked(title, summary):
     """碎片化 / 公告类内容不适合复述。"""
     t = title or ""
@@ -296,6 +367,23 @@ def main():
             errors.append("%s: %s" % (src.get("name", url), e.__class__.__name__))
             print("[FAIL] %-16s %s" % (src.get("name", url), e))
 
+    # 把 RSS 摘要换成文章正文的前一段（更够练）
+    do_full = True
+    try:
+        with open(SRC_FILE, "r", encoding="utf-8") as f:
+            do_full = json.load(f).get("fulltext", True)
+    except Exception:
+        pass
+
+    if do_full and fresh:
+        for art in fresh:
+            if len(art.get("summary", "")) >= FULL_MIN:
+                full = build_fulltext(art.get("url", ""))
+                if len(full) > len(art["summary"]):
+                    art["summary"] = full
+                    art["full"] = True
+                    print("       正文 %-14s %d 字  %s" % (art.get("source", ""), len(full), art.get("title", "")[:22]))
+
     # 新旧合并：按 url 去重，新的优先
     merged, seen = [], set()
     for art in fresh + load_existing():
@@ -308,7 +396,11 @@ def main():
     # 只保留最近 KEEP_DAYS 天
     limit_day = (datetime.now(TZ) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
     merged = [a for a in merged if (a.get("date") or "") >= limit_day]
-    merged.sort(key=lambda a: a.get("date", ""), reverse=True)
+    # 太短的（快讯、公告）不要，留着占位反而难练
+    merged = [a for a in merged if len(a.get("summary", "")) >= MIN_FINAL]
+    for a in merged:
+        a["chars"] = len(a.get("summary", ""))
+    merged.sort(key=lambda a: (a.get("date", ""), a.get("chars", 0)), reverse=True)
     merged = merged[:MAX_TOTAL]
 
     payload = {

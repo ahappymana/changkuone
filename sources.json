@@ -1,9 +1,10 @@
 {
+ "fulltext": true,
  "sources": [
   {"name": "人人都是产品经理", "url": "https://www.woshipm.com/feed", "type": "rss", "cat": "职场", "enabled": true},
-  {"name": "少数派", "url": "https://sspai.com/feed", "type": "rss", "cat": "生活", "min_summary": 110, "enabled": true},
-  {"name": "爱范儿", "url": "https://www.ifanr.com/feed", "type": "rss", "cat": "认知", "min_summary": 150, "enabled": true},
-  {"name": "界面新闻", "url": "https://a.jiemian.com/index.php?m=article&a=rss", "type": "rss", "cat": "社会", "min_summary": 240, "enabled": true},
+  {"name": "少数派", "url": "https://sspai.com/feed", "type": "rss", "cat": "生活", "enabled": true},
+  {"name": "爱范儿", "url": "https://www.ifanr.com/feed", "type": "rss", "cat": "认知", "enabled": true},
+  {"name": "界面新闻", "url": "https://a.jiemian.com/index.php?m=article&a=rss", "type": "rss", "cat": "社会", "enabled": true},
   {"name": "阮一峰", "url": "https://www.ruanyifeng.com/blog/atom.xml", "type": "rss", "cat": "认知", "enabled": true},
   {"name": "新浪", "url": "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2511&k=&num=30&page=1", "type": "sina", "cat": "社会", "enabled": false},
   {"name": "奇客Solidot", "url": "https://www.solidot.org/index.rss", "type": "rss", "cat": "社会", "enabled": false}
