@@ -27,11 +27,11 @@ SRC_FILE = os.path.join(BASE_DIR, "sources.json")
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
 TZ = timezone(timedelta(hours=8))
-MAX_PER_SOURCE = 6      # 每个源最多取几条
+MAX_PER_SOURCE = 8      # 每个源最多取几条
 MAX_TOTAL = 30          # 输出文件里最多保留几条
 MIN_SUMMARY = 20         # RSS 摘要门槛（正文会替换掉，这里只要不是空
 SUMMARY_LIMIT = 700     # 摘要保留上限（字符）
-KEEP_DAYS = 3           # 保留最近几天的文章，保证每天都有 5 篇可推
+KEEP_DAYS = 5           # 保留最近几天的文章，保证每天都有 5 篇可推
 MIN_FINAL = 500         # 最终成稿至少这么多字，否则不进池子
 TIMEOUT = 20
 
